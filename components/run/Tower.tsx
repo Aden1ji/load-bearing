@@ -32,7 +32,7 @@ export function Tower({
   const keptCount = blocks.filter((b) => status[b.idx] === "idle" || status[b.idx] === "load_bearing").length;
 
   return (
-    <section aria-labelledby="tower-h" className="flex min-h-0 flex-col rounded-2xl border border-line bg-panel">
+    <section aria-labelledby="tower-h" className="flex min-h-0 flex-1 flex-col rounded-2xl border border-line bg-panel">
       <div className="flex items-baseline justify-between gap-4 border-b border-line px-6 py-3">
         <h2 id="tower-h" className="text-[1.25rem] font-bold">
           The tower <span className="font-normal text-muted">· AGENTS.md, top to bottom</span>

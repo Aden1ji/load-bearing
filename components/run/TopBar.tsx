@@ -50,7 +50,7 @@ export function TopBar(props: {
   return (
     <header className="border-b border-line bg-panel/80 px-6 py-4 backdrop-blur">
       <div className="flex flex-wrap items-center gap-x-10 gap-y-4">
-        <div className="mr-auto flex min-w-[16rem] flex-col gap-1">
+        <div className="mr-auto flex w-[24rem] max-w-full min-w-[16rem] flex-col gap-1 overflow-hidden">
           <Link href="/" className="flex items-center gap-2 text-[1.35rem] font-bold tracking-tight hover:opacity-90">
             <span aria-hidden className="grid size-8 place-items-center rounded-md bg-accent text-[1rem] text-black">
               ▤
