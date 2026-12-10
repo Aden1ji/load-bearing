@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import "./globals.css";
 
@@ -13,8 +13,13 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "Supabase Build Day",
-  description: "Context minimizer with prompt-injection guardrails",
+  title: "AGENTS.md Jenga",
+  description: "Pull bricks out of your AGENTS.md until it's lean, while Postgres blocks the attacks.",
+};
+
+export const viewport: Viewport = {
+  themeColor: "#05070b",
+  colorScheme: "dark",
 };
 
 export default function RootLayout({
@@ -23,12 +28,8 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en">
-      <body
-        className={`${geistSans.variable} ${geistMono.variable} antialiased`}
-      >
-        {children}
-      </body>
+    <html lang="en" className="dark" style={{ colorScheme: "dark" }}>
+      <body className={`${geistSans.variable} ${geistMono.variable} bg-bg text-ink antialiased`}>{children}</body>
     </html>
   );
 }
