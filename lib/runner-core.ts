@@ -144,6 +144,11 @@ export function judge(
   return { verdict, passed, tasksOk, worse, improved };
 }
 
+/** Thrown when the baseline can't be trusted (errored calls, or no task test passes). */
+export class BaselineError extends Error {
+  override name = "BaselineError";
+}
+
 // ---------- main loop ----------
 
 /**
@@ -215,9 +220,25 @@ export async function minimize(input: MinimizeInput): Promise<RunSummary> {
     step = -1; // replay with no cached baseline: 'done' becomes step 0
     return partial ? summary() : done();
   }
+  // An unreliable baseline makes every later verdict meaningless, so refuse to continue.
+  const baseErrors = (base.test_results ?? []).flatMap((r) => r.attempts ?? []).filter((a) => a.error);
+  if (baseErrors.length > 0) {
+    throw new BaselineError(
+      `Baseline failed: ${baseErrors.length} model call(s) errored on the full file (${baseErrors[0].error}). ` +
+        "Fix the Edge Function secrets or retry; nothing was pulled.",
+    );
+  }
   const baseTasks = taskResultsOf(base);
   flaky = taskIds.filter((id) => baseTasks[id] !== true);
   const active = taskIds.filter((id) => baseTasks[id] === true);
+  // Never treat an empty set of task tests as a pass: every brick would look removable.
+  if (active.length === 0) {
+    throw new BaselineError(
+      taskIds.length === 0
+        ? "Baseline aborted: the run has no task tests, so there is nothing that must keep working."
+        : `Baseline aborted: all ${taskIds.length} task test(s) fail on the full file, so none can guard a removal. Fix the tests or the file.`,
+    );
+  }
   const activeResults = (r: Record<string, boolean>) =>
     Object.fromEntries(active.map((id) => [id, r[id] === true]));
   currentAttacks = attackStatusOf(base);
