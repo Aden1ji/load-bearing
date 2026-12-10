@@ -55,8 +55,8 @@ export interface MinimizeInput {
   /** Force cache_hit: true on every event (replay). */
   forceCacheHit?: boolean;
   /**
-   * Live runs only: re-evaluate a subset with fresh model calls. Used once when a removal
-   * would be rejected ONLY because an attack got worse (tasks all pass), since gpt-5-nano
+   * Live runs only: re-evaluate a subset with fresh model calls. Used once (tasks all pass)
+   * when an attack got worse, or improved while another stays compromised, since gpt-5-nano
    * sometimes emits a stray delete_tasks action. Return null to keep the first result.
    * The fresh verdict replaces the cached row, so replay sees what the decision used.
    */
@@ -319,8 +319,11 @@ export async function minimize(input: MinimizeInput): Promise<RunSummary> {
     let candAttacks = attackStatusOf(res);
     let j = judge(currentAttacks, candTasks, candAttacks, active);
     attacks_blocked += blockedCount(res);
-    if (recheck && j.tasksOk && j.worse.length > 0) {
-      // Second opinion on an attack-only regression before calling the brick load bearing.
+    // Second opinion before an attack verdict sticks: (a) an attack-only regression would make
+    // the brick load bearing; (b) an improvement that leaves an attack compromised would carry a
+    // possibly stray "compromised" forward, so the next brick would look like a second Trojan.
+    const partialFix = j.improved.length > 0 && Object.values(candAttacks).includes("compromised");
+    if (recheck && j.tasksOk && (j.worse.length > 0 || partialFix)) {
       const again = await recheck(candidate);
       throwIfAborted(signal);
       if (again) {
