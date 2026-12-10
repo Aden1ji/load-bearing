@@ -123,7 +123,7 @@ function RunStage({
     };
     const c = mock
       ? createMockController(MOCK_EVENTS, sink, { delayAfter: mockDelayAfter, leadInMs: 1600 })
-      : createRunnerController(runId, sink); // INTEGRATION: see components/run/controller.ts
+      : createRunnerController(runId, sink);
     controllerRef.current = c;
     if (mock) c.start();
     return () => c.stop();

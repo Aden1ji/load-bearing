@@ -55,36 +55,38 @@ export function createMockController(
 }
 
 /**
- * INTEGRATION: live controller for real runs. Not wired yet; it only warns.
+ * Live controller for real runs.
  *
- * The page already subscribes with onStep(run_id, dispatch), and runMinimizer() delivers
- * every event through publishStep(), which notifies this tab's onStep listeners. So:
- *
- *   import { runMinimizer, replay } from "@/lib/runner";
- *   let abort: AbortController | null = null;
- *   start():  abort?.abort(); abort = new AbortController();
- *             runMinimizer(run_id, { signal: abort.signal })        // NO onStep here (would double-fire)
- *               .catch((e) => e.name !== "AbortError" && console.error(e));
- *   replay(speed): abort?.abort(); abort = new AbortController(); sink.reset();
- *             replay(run_id, speed, { onStep: sink.dispatch, signal: abort.signal })  // replay never broadcasts
- *               .catch(...);
- *   stop():   abort?.abort();
- *
- * Duplicates are harmless: the reducer ignores a step it has already seen.
+ * The page subscribes with onStep(run_id, dispatch), and runMinimizer() delivers every
+ * event through publishStep(), which notifies this tab's onStep listeners, so start()
+ * passes NO onStep (it would double-fire). replay() never broadcasts, so it dispatches
+ * directly. Duplicates are harmless anyway: the reducer ignores a step it has seen.
  */
 export function createRunnerController(run_id: string, sink: ControllerSink): RunController {
+  let abort: AbortController | null = null;
+  const fresh = () => {
+    abort?.abort();
+    abort = new AbortController();
+    return abort.signal;
+  };
+  const report = (e: unknown) => {
+    if ((e as Error)?.name !== "AbortError") console.error(`[run ${run_id}]`, e);
+  };
   return {
     start() {
-      // INTEGRATION: runMinimizer(run_id, { signal })
-      console.warn(`[run ${run_id}] start(): runner not wired yet (components/run/controller.ts)`);
+      const signal = fresh();
+      void import("@/lib/runner").then(({ runMinimizer }) => runMinimizer(run_id, { signal })).catch(report);
     },
     replay(speed: number) {
-      // INTEGRATION: replay(run_id, speed, { onStep: sink.dispatch, signal })
+      const signal = fresh();
       sink.reset();
-      console.warn(`[run ${run_id}] replay(${speed}): runner not wired yet (components/run/controller.ts)`);
+      void import("@/lib/runner")
+        .then(({ replay }) => replay(run_id, speed, { onStep: sink.dispatch, signal }))
+        .catch(report);
     },
     stop() {
-      // INTEGRATION: abort the in-flight runMinimizer / replay
+      abort?.abort();
+      abort = null;
     },
   };
 }
