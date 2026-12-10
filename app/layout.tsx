@@ -13,7 +13,7 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "AGENTS.md Jenga",
+  title: "Load Bearing",
   description: "Pull bricks out of your AGENTS.md until it's lean, while Postgres blocks the attacks.",
 };
 

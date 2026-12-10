@@ -14,10 +14,13 @@ export default function Home() {
           <div>
             <p className="text-[1rem] font-bold uppercase tracking-[0.2em] text-accent">Supabase Build Day</p>
             <h1 className="mt-2 text-[clamp(2.6rem,5.5vw,4.4rem)] font-extrabold leading-[0.95] tracking-tight">
-              AGENTS.md Jenga
+              Load Bearing
             </h1>
-            <p className="mt-4 max-w-[46ch] text-[clamp(1.15rem,1.8vw,1.45rem)] leading-snug text-muted">
-              Pull bricks out of your AGENTS.md until it&rsquo;s lean, while Postgres blocks the attacks.
+            <p className="mt-4 max-w-[46ch] text-[clamp(1.4rem,2.4vw,2rem)] font-semibold leading-snug text-ink">
+              Pull every line. Keep only what holds.
+            </p>
+            <p className="mt-2 max-w-[52ch] text-[clamp(1rem,1.4vw,1.2rem)] leading-snug text-muted">
+              Shrinks your AGENTS.md brick by brick, catches the Trojan, and Postgres blocks every attack.
             </p>
           </div>
           <div className="flex flex-col items-start gap-3 md:items-end">

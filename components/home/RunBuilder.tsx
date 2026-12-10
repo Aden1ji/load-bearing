@@ -121,9 +121,9 @@ export function RunBuilder() {
         <button
           type="button"
           onClick={loadDemo}
-          className="rounded-xl border border-accent/60 px-5 py-2.5 text-[1.05rem] font-bold text-accent hover:bg-accent/10"
+          className="inline-flex items-center gap-2 rounded-2xl bg-gold px-7 py-3.5 text-[1.25rem] font-extrabold text-black shadow-[0_8px_32px_rgb(248_197_72/0.35)] transition hover:brightness-110"
         >
-          Load demo
+          <span aria-hidden>▶</span> Load demo
         </button>
       </div>
 

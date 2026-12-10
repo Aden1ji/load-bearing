@@ -55,7 +55,7 @@ export function TopBar(props: {
             <span aria-hidden className="grid size-8 place-items-center rounded-md bg-accent text-[1rem] text-black">
               ▤
             </span>
-            AGENTS.md Jenga
+            Load Bearing
           </Link>
           <div className="flex items-center gap-2 text-[0.85rem] text-muted">
             <span

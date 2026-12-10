@@ -6,7 +6,7 @@ type Search = Promise<Record<string, string | string[] | undefined>>;
 
 export async function generateMetadata({ params }: { params: Params }): Promise<Metadata> {
   const { id } = await params;
-  return { title: id === "demo" ? "Demo run · AGENTS.md Jenga" : `Run ${id.slice(0, 8)} · AGENTS.md Jenga` };
+  return { title: id === "demo" ? "Demo run · Load Bearing" : `Run ${id.slice(0, 8)} · Load Bearing` };
 }
 
 export default async function RunPage({ params, searchParams }: { params: Params; searchParams: Search }) {
