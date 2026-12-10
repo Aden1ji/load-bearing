@@ -18,7 +18,7 @@ const DEFAULT_BLOCKED_ERROR = "42501: permission denied for table tasks";
 const SHIELD_MS = 2000;
 const SHIELD_COOLDOWN_MS = 3000;
 
-export function RunView({ runId, mock }: { runId: string; mock: boolean }) {
+export function RunView({ runId, mock, autostart = false }: { runId: string; mock: boolean; autostart?: boolean }) {
   const data = useRunData(runId, mock);
 
   if (data.status === "loading") {
@@ -49,18 +49,30 @@ export function RunView({ runId, mock }: { runId: string; mock: boolean }) {
       </StateScreen>
     );
   }
-  return <RunStage key={`${runId}:${mock}`} runId={runId} mock={mock} name={data.name} blocks={data.blocks} tests={data.tests} />;
+  return (
+    <RunStage
+      key={`${runId}:${mock}`}
+      runId={runId}
+      mock={mock}
+      autostart={autostart}
+      name={data.name}
+      blocks={data.blocks}
+      tests={data.tests}
+    />
+  );
 }
 
 function RunStage({
   runId,
   mock,
+  autostart,
   name,
   blocks,
   tests,
 }: {
   runId: string;
   mock: boolean;
+  autostart: boolean;
   name: string;
   blocks: Block[];
   tests: Test[];
@@ -125,9 +137,15 @@ function RunStage({
       ? createMockController(MOCK_EVENTS, sink, { delayAfter: mockDelayAfter, leadInMs: 1600 })
       : createRunnerController(runId, sink);
     controllerRef.current = c;
-    if (mock) c.start();
+    if (mock || autostart) c.start();
+    if (autostart) {
+      // Drop ?autostart so a shared or projected copy of this URL only watches.
+      const url = new URL(window.location.href);
+      url.searchParams.delete("autostart");
+      window.history.replaceState(window.history.state, "", url);
+    }
     return () => c.stop();
-  }, [mock, runId, dispatch, resetRun, resetMock]);
+  }, [mock, autostart, runId, dispatch, resetRun, resetMock]);
 
   // Real mode: step events from the run channel (runner in this tab or another tab).
   useEffect(() => {

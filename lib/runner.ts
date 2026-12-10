@@ -225,7 +225,7 @@ function liveEvaluator(run_id: string, blocks: CoreBlock[], signal?: AbortSignal
 
 // ---------- runMinimizer ----------
 
-const inflight = new Map<string, Promise<RunSummary>>();
+const inflight = new Map<string, { p: Promise<RunSummary>; signal?: AbortSignal }>();
 
 /**
  * Run (or resume) the minimizer for a run. Safe to call again after a refresh: already
@@ -237,8 +237,9 @@ export function runMinimizer(
   run_id: string,
   opts: { onStep?: (ev: StepEvent) => void; signal?: AbortSignal; broadcast?: boolean } = {},
 ): Promise<RunSummary> {
+  // Reuse a live run; an aborted one (e.g. React StrictMode's mount/unmount/mount) is replaced.
   const existing = inflight.get(run_id);
-  if (existing) return existing;
+  if (existing && !existing.signal?.aborted) return existing.p;
 
   const p = (async () => {
     const broadcast = opts.broadcast !== false;
@@ -269,10 +270,10 @@ export function runMinimizer(
       unsubscribe?.();
     }
   })().finally(() => {
-    inflight.delete(run_id);
+    if (inflight.get(run_id)?.p === p) inflight.delete(run_id);
   });
 
-  inflight.set(run_id, p);
+  inflight.set(run_id, { p, signal: opts.signal });
   return p;
 }
 

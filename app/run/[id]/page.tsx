@@ -14,5 +14,6 @@ export default async function RunPage({ params, searchParams }: { params: Params
   const sp = await searchParams;
   const mockParam = Array.isArray(sp.mock) ? sp.mock[0] : sp.mock;
   const mock = id === "demo" || mockParam === "1" || mockParam === "true";
-  return <RunView runId={id} mock={mock} />;
+  const autostart = (Array.isArray(sp.autostart) ? sp.autostart[0] : sp.autostart) === "1";
+  return <RunView runId={id} mock={mock} autostart={autostart && !mock} />;
 }
