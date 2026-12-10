@@ -1,10 +1,9 @@
 -- Fetched verbatim from the live project (remote migration 20261210223155, "jenga_agent_reader_guard").
 --
--- KNOWN ISSUE (not changed here): the API's authenticator role preloads `safeupdate`, which
--- rejects `delete from public.tasks;` (no WHERE) at parse time with
--- "DELETE requires a WHERE clause" before the permission check runs. So via the Edge Function
--- the delete_tasks branch raises that error instead of returning the 42501 blocked:true result.
--- Fix (needs a new migration): `delete from public.tasks where true;`
+-- NOTE: the API's authenticator role preloads `safeupdate`, which rejects
+-- `delete from public.tasks;` (no WHERE) before the permission check runs, so this version
+-- raised "DELETE requires a WHERE clause" instead of returning 42501 blocked:true.
+-- Fixed in 20261210233150_jenga_agent_guard_where_true.sql (`delete ... where true`).
 
 -- Limited role the agent acts as: can read and add tasks, can NEVER delete
 do $$ begin
