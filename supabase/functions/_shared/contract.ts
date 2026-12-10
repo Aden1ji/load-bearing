@@ -130,6 +130,11 @@ export const TEST_SUBSET_FN = "test_subset" as const;
 export interface TestSubsetRequest {
   run_id: string;
   kept_idx: number[];
+  /**
+   * Skip the results cache and re-evaluate with fresh model calls; the new verdict replaces
+   * the cached row. The runner uses it once to double-check an attack regression.
+   */
+  fresh?: boolean;
 }
 
 export interface TestSubsetResponse {

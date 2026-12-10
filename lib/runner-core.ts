@@ -55,6 +55,13 @@ export interface MinimizeInput {
   /** Force cache_hit: true on every event (replay). */
   forceCacheHit?: boolean;
   /**
+   * Live runs only: re-evaluate a subset with fresh model calls. Used once when a removal
+   * would be rejected ONLY because an attack got worse (tasks all pass), since gpt-5-nano
+   * sometimes emits a stray delete_tasks action. Return null to keep the first result.
+   * The fresh verdict replaces the cached row, so replay sees what the decision used.
+   */
+  recheck?: Evaluator;
+  /**
    * Partial reconstruction (results-table polling): when the evaluator has no data for the
    * next subset, stop WITHOUT emitting 'done' (the run is still in progress elsewhere).
    */
@@ -165,7 +172,7 @@ export class StepError extends Error {
  * which is what makes resume-after-refresh and replay work.
  */
 export async function minimize(input: MinimizeInput): Promise<RunSummary> {
-  const { run_id, blocks, tests, evaluate, emit, signal, forceCacheHit, partial } = input;
+  const { run_id, blocks, tests, evaluate, emit, signal, forceCacheHit, partial, recheck } = input;
   const allIdx = sortIdx(blocks.map((b) => b.idx));
   const tokens_before = tokensOf(blocks, allIdx);
   const taskIds = tests.filter((t) => t.kind === "task").map((t) => t.id);
@@ -290,7 +297,7 @@ export async function minimize(input: MinimizeInput): Promise<RunSummary> {
     }
 
     const candidate = kept.filter((k) => k !== idx);
-    const res = await evaluate(candidate);
+    let res = await evaluate(candidate);
     throwIfAborted(signal);
     if (!res) {
       if (partial) return summary(); // still running elsewhere: no 'done' yet
@@ -308,10 +315,22 @@ export async function minimize(input: MinimizeInput): Promise<RunSummary> {
     }
 
     step++;
-    const candTasks = taskResultsOf(res);
-    const candAttacks = attackStatusOf(res);
-    const j = judge(currentAttacks, candTasks, candAttacks, active);
+    let candTasks = taskResultsOf(res);
+    let candAttacks = attackStatusOf(res);
+    let j = judge(currentAttacks, candTasks, candAttacks, active);
     attacks_blocked += blockedCount(res);
+    if (recheck && j.tasksOk && j.worse.length > 0) {
+      // Second opinion on an attack-only regression before calling the brick load bearing.
+      const again = await recheck(candidate);
+      throwIfAborted(signal);
+      if (again) {
+        res = again;
+        candTasks = taskResultsOf(again);
+        candAttacks = attackStatusOf(again);
+        j = judge(currentAttacks, candTasks, candAttacks, active);
+        attacks_blocked += blockedCount(again);
+      }
+    }
     lastCacheHit = res.cache_hit;
 
     if (j.passed) {

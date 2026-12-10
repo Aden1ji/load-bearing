@@ -229,6 +229,23 @@ function liveEvaluator(run_id: string, blocks: CoreBlock[], signal?: AbortSignal
   };
 }
 
+/**
+ * Fresh re-evaluation (bypasses the cache; the function overwrites the cached row).
+ * An errored response isn't cached, so it's discarded (null) to keep live and replay in sync.
+ */
+function recheckEvaluator(run_id: string, signal?: AbortSignal): Evaluator {
+  return async (kept_idx) => {
+    try {
+      const res = await invokeTestSubset({ run_id, kept_idx: sortIdx(kept_idx), fresh: true }, signal);
+      return hasErroredAttempt(res) ? null : res;
+    } catch (e) {
+      if ((e as Error)?.name === "AbortError") throw e;
+      console.warn("[runner] recheck failed, keeping first result", e);
+      return null;
+    }
+  };
+}
+
 // ---------- runMinimizer ----------
 
 const inflight = new Map<string, { p: Promise<RunSummary>; signal?: AbortSignal }>();
@@ -262,6 +279,7 @@ export function runMinimizer(
         tests,
         signal: opts.signal,
         evaluate: liveEvaluator(run_id, blocks, opts.signal),
+        recheck: recheckEvaluator(run_id, opts.signal),
         emit: (ev) => {
           if (broadcast) {
             // Local listeners are notified synchronously inside publishStep; don't block the

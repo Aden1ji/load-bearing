@@ -241,6 +241,7 @@ async function handle(req: Request): Promise<Response> {
   const parsed = parseRequest(body);
   if (!parsed.ok) return fail(400, parsed.error);
   const { run_id, kept_idx } = parsed;
+  const fresh = (body as { fresh?: unknown }).fresh === true;
   const db = getAdmin();
 
   // Run + blocks
@@ -259,8 +260,8 @@ async function handle(req: Request): Promise<Response> {
 
   const subset_hash = await subsetHash(kept_idx);
 
-  // Cache
-  const cached = await db
+  // Cache (skipped for fresh: true; the upsert below then replaces the cached row)
+  const cached = fresh ? { data: null, error: null } : await db
     .from("results")
     .select("test_results")
     .eq("run_id", run_id)

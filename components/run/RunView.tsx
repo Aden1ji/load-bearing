@@ -179,7 +179,10 @@ function RunStage({
       try {
         if (!doneRef.current && !controllerRef.current?.isReplaying?.()) {
           poller ??= (await import("@/lib/runner")).createResultsPoller(runId);
-          const events = await poller.poll();
+          const all = await poller.poll();
+          // Hold back the newest step until the run moves past it: a live runner may still
+          // re-check that subset and overwrite its row with a different verdict.
+          const events = all.at(-1)?.verdict === "done" ? all : all.slice(0, -1);
           if (!alive || controllerRef.current?.isReplaying?.()) return;
           const seen = eventsRef.current;
           // Without a baseline in state, replay everything (the baseline resets the view first).
