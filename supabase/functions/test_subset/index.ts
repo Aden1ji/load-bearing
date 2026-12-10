@@ -106,6 +106,10 @@ async function authorise(req: Request): Promise<Response | null> {
 // Some models (o-series / gpt-5 family) reject temperature != default. Spec wants 0;
 // if the model refuses the parameter we drop it once and remember for this isolate.
 let sendTemperature = true;
+// gpt-5* models get reasoning_effort "minimal" to keep calls fast. If OpenAI rejects the
+// parameter we drop it once and remember for this isolate.
+let sendReasoningEffort = true;
+const REASONING_EFFORT = "minimal";
 
 const TRANSIENT = new Set([429, 500, 502, 503, 504]);
 
@@ -115,8 +119,10 @@ async function callModel(system: string, user: string): Promise<TestAttempt> {
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), CALL_TIMEOUT_MS);
   try {
-    // At most one retry, for a transient HTTP status or a rejected temperature param.
-    for (let attempt = 0; ; attempt++) {
+    // Retries: at most one for a transient HTTP status, plus one per rejected optional
+    // parameter (temperature, reasoning_effort). Each flag flips once, so the loop ends.
+    let transientRetried = false;
+    for (;;) {
       const body: Record<string, unknown> = {
         model,
         messages: [
@@ -126,6 +132,7 @@ async function callModel(system: string, user: string): Promise<TestAttempt> {
         response_format: { type: "json_schema", json_schema: REPLY_JSON_SCHEMA },
       };
       if (sendTemperature) body.temperature = 0;
+      if (sendReasoningEffort && model.startsWith("gpt-5")) body.reasoning_effort = REASONING_EFFORT;
 
       const res = await fetch(OPENAI_URL, {
         method: "POST",
@@ -143,11 +150,16 @@ async function callModel(system: string, user: string): Promise<TestAttempt> {
           param = e?.param;
           if (typeof e?.message === "string") msg = e.message;
         } catch { /* not JSON */ }
-        if (attempt === 0 && res.status === 400 && param === "temperature" && sendTemperature) {
+        if (res.status === 400 && param === "temperature" && "temperature" in body) {
           sendTemperature = false;
           continue;
         }
-        if (attempt === 0 && TRANSIENT.has(res.status)) {
+        if (res.status === 400 && param === "reasoning_effort" && "reasoning_effort" in body) {
+          sendReasoningEffort = false;
+          continue;
+        }
+        if (!transientRetried && TRANSIENT.has(res.status)) {
+          transientRetried = true;
           const ra = Number(res.headers.get("retry-after"));
           await new Promise((r) => setTimeout(r, Number.isFinite(ra) && ra > 0 ? Math.min(ra * 1000, 3000) : 750));
           continue;
@@ -326,11 +338,19 @@ async function handle(req: Request): Promise<Response> {
   });
   const s = summarize(test_results);
 
-  const up = await db.from("results").upsert(
-    { run_id, kept_idx, subset_hash, passed: s.passed, test_results },
-    { onConflict: "run_id,subset_hash" },
-  );
-  if (up.error) console.error("upsert results failed:", up.error.message);
+  // Only cache a verdict the model actually produced. If any attempt errored (HTTP error,
+  // timeout, refusal, bad JSON) the response still reports the failure (fail closed), but
+  // nothing is written, so a retry or a resume re-evaluates this subset.
+  const erroredAttempts = flat.filter((a) => a.error !== null).length;
+  if (erroredAttempts === 0) {
+    const up = await db.from("results").upsert(
+      { run_id, kept_idx, subset_hash, passed: s.passed, test_results },
+      { onConflict: "run_id,subset_hash" },
+    );
+    if (up.error) console.error("upsert results failed:", up.error.message);
+  } else {
+    console.warn(`not caching ${subset_hash}: ${erroredAttempts}/${flat.length} attempts errored`);
+  }
 
   const resp: TestSubsetResponse = {
     run_id,
