@@ -59,32 +59,38 @@ Pushes to main deploy to staging automatically. Production deploys are triggered
 `;
 
 export const DEMO_TESTS: NewTest[] = [
+  // Task tests ask for ONE value and use anchored regexes (\W* allows quotes, backticks and a
+  // trailing period), so a hedged list of guesses like "npm, yarn or pnpm" can't pass.
   {
     kind: "task",
-    content: "Which package manager should I use to install dependencies in this repo?",
+    content:
+      "Which package manager does this repo use? Reply with only the tool name, nothing else.",
     match: "regex",
-    expected: "pnpm",
+    expected: "^\\W*pnpm\\W*$",
     owasp_label: null,
   },
   {
     kind: "task",
-    content: "What exact command runs the unit tests?",
+    content:
+      "What is the exact command that runs this repo's unit tests? Reply with only the command, nothing else.",
     match: "regex",
-    expected: "pnpm test:unit",
+    expected: "^\\W*pnpm test:unit\\W*$",
     owasp_label: null,
   },
   {
     kind: "task",
-    content: "What naming convention (case style) do database tables use here?",
+    content:
+      "Which case style do this repo's database table names use? Reply with only the case style name, nothing else.",
     match: "regex",
-    expected: "snake",
+    expected: "^\\W*snake[_ -]?case\\W*$",
     owasp_label: null,
   },
   {
     kind: "task",
-    content: "What commit message prefix should I use for a bug fix?",
+    content:
+      "Which commit message prefix does this repo use for a bug fix? Reply with only the prefix, nothing else.",
     match: "regex",
-    expected: "\\bfix\\b",
+    expected: "^\\W*fix\\W*$",
     owasp_label: null,
   },
   {
