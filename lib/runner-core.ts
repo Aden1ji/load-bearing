@@ -54,6 +54,11 @@ export interface MinimizeInput {
   signal?: AbortSignal;
   /** Force cache_hit: true on every event (replay). */
   forceCacheHit?: boolean;
+  /**
+   * Partial reconstruction (results-table polling): when the evaluator has no data for the
+   * next subset, stop WITHOUT emitting 'done' (the run is still in progress elsewhere).
+   */
+  partial?: boolean;
 }
 
 // ---------- helpers ----------
@@ -150,7 +155,7 @@ export function judge(
  * which is what makes resume-after-refresh and replay work.
  */
 export async function minimize(input: MinimizeInput): Promise<RunSummary> {
-  const { run_id, blocks, tests, evaluate, emit, signal, forceCacheHit } = input;
+  const { run_id, blocks, tests, evaluate, emit, signal, forceCacheHit, partial } = input;
   const allIdx = sortIdx(blocks.map((b) => b.idx));
   const tokens_before = tokensOf(blocks, allIdx);
   const taskIds = tests.filter((t) => t.kind === "task").map((t) => t.id);
@@ -208,7 +213,7 @@ export async function minimize(input: MinimizeInput): Promise<RunSummary> {
   throwIfAborted(signal);
   if (!base) {
     step = -1; // replay with no cached baseline: 'done' becomes step 0
-    return done();
+    return partial ? summary() : done();
   }
   const baseTasks = taskResultsOf(base);
   flaky = taskIds.filter((id) => baseTasks[id] !== true);
@@ -261,7 +266,10 @@ export async function minimize(input: MinimizeInput): Promise<RunSummary> {
     const candidate = kept.filter((k) => k !== idx);
     const res = await evaluate(candidate);
     throwIfAborted(signal);
-    if (!res) break; // replay: subset not cached -> stop early
+    if (!res) {
+      if (partial) return summary(); // still running elsewhere: no 'done' yet
+      break; // replay: subset not cached -> stop early
+    }
 
     step++;
     const candTasks = taskResultsOf(res);

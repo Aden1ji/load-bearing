@@ -10,13 +10,19 @@ export interface RunController {
   start(): void;
   replay(speed: number): void;
   stop(): void;
+  /** True while a replay is animating (the results poller must not fast-forward it). */
+  isReplaying?(): boolean;
 }
+
+export type ControllerActivity = "idle" | "running" | "replaying";
 
 export interface ControllerSink {
   /** Feed one StepEvent into the reducer (idempotent per step). */
   dispatch(ev: StepEvent): void;
   /** Clear run state so the next events re-animate from step 0. */
   reset(): void;
+  /** Live controller only: activity changes and failures (e.g. a 4xx/5xx from test_subset). */
+  onActivity?(activity: ControllerActivity, error?: string): void;
 }
 
 /** Timer over a scripted event list. */
@@ -64,29 +70,46 @@ export function createMockController(
  */
 export function createRunnerController(run_id: string, sink: ControllerSink): RunController {
   let abort: AbortController | null = null;
-  const fresh = () => {
-    abort?.abort();
-    abort = new AbortController();
-    return abort.signal;
+  let activity: ControllerActivity = "idle";
+  const set = (a: ControllerActivity, error?: string) => {
+    activity = a;
+    sink.onActivity?.(a, error);
   };
-  const report = (e: unknown) => {
-    if ((e as Error)?.name !== "AbortError") console.error(`[run ${run_id}]`, e);
+  const begin = (a: ControllerActivity) => {
+    abort?.abort();
+    const ctl = new AbortController();
+    abort = ctl;
+    set(a);
+    return {
+      signal: ctl.signal,
+      end: (e?: unknown) => {
+        if (abort !== ctl) return; // superseded by a newer start/replay
+        abort = null;
+        const aborted = (e as Error | undefined)?.name === "AbortError";
+        if (e && !aborted) console.error(`[run ${run_id}]`, e);
+        set("idle", e && !aborted ? (e as Error).message ?? String(e) : undefined);
+      },
+    };
   };
   return {
     start() {
-      const signal = fresh();
-      void import("@/lib/runner").then(({ runMinimizer }) => runMinimizer(run_id, { signal })).catch(report);
+      const { signal, end } = begin("running");
+      import("@/lib/runner")
+        .then(({ runMinimizer }) => runMinimizer(run_id, { signal }))
+        .then(() => end(), end);
     },
     replay(speed: number) {
-      const signal = fresh();
+      const { signal, end } = begin("replaying");
       sink.reset();
-      void import("@/lib/runner")
+      import("@/lib/runner")
         .then(({ replay }) => replay(run_id, speed, { onStep: sink.dispatch, signal }))
-        .catch(report);
+        .then(() => end(), end);
     },
     stop() {
       abort?.abort();
       abort = null;
+      if (activity !== "idle") set("idle");
     },
+    isReplaying: () => activity === "replaying",
   };
 }

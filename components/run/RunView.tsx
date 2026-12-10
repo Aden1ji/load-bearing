@@ -5,7 +5,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import type { Block, Incident, StepEvent, Test } from "@/lib/contract";
 import { onStep } from "@/lib/realtime";
 import { MOCK_EVENTS, mockDelayAfter, mockIncidentsForStep, mockTasksForStep } from "@/lib/mock";
-import { createMockController, createRunnerController, type RunController } from "./controller";
+import { createMockController, createRunnerController, type ControllerActivity, type RunController } from "./controller";
 import { usePresence, useLiveBoard, useRunData } from "./data";
 import { useRunState, type RunView as View } from "./useRunState";
 import { TopBar, dollarsSaved } from "./TopBar";
@@ -17,6 +17,8 @@ import { DiffModal, FinishModal, ShieldOverlay, Toasts, type ShieldInfo, type To
 const DEFAULT_BLOCKED_ERROR = "42501: permission denied for table tasks";
 const SHIELD_MS = 2000;
 const SHIELD_COOLDOWN_MS = 3000;
+/** Results-table polling interval: keeps the page moving if Realtime drops. */
+const POLL_MS = 2000;
 
 export function RunView({ runId, mock, autostart = false }: { runId: string; mock: boolean; autostart?: boolean }) {
   const data = useRunData(runId, mock);
@@ -123,6 +125,7 @@ function RunStage({
 
   // ---------- controller (pluggable event source) ----------
   const controllerRef = useRef<RunController | null>(null);
+  const [activity, setActivity] = useState<ControllerActivity>("idle");
   const { reset: resetRun } = run;
   const { resetMock } = board;
   useEffect(() => {
@@ -131,6 +134,10 @@ function RunStage({
       reset: () => {
         resetRun();
         resetMock();
+      },
+      onActivity: (a: ControllerActivity, error?: string) => {
+        setActivity(a);
+        if (error) pushToast({ tone: "info", title: "Runner stopped", body: `${error} · press Resume to retry` }, 9000);
       },
     };
     const c = mock
@@ -145,7 +152,7 @@ function RunStage({
       window.history.replaceState(window.history.state, "", url);
     }
     return () => c.stop();
-  }, [mock, autostart, runId, dispatch, resetRun, resetMock]);
+  }, [mock, autostart, runId, dispatch, resetRun, resetMock, pushToast]);
 
   // Real mode: step events from the run channel (runner in this tab or another tab).
   useEffect(() => {
@@ -155,6 +162,41 @@ function RunStage({
     } catch (e) {
       console.warn("[run] realtime unavailable", e);
     }
+  }, [mock, runId, dispatch]);
+
+  // Real mode: poll the results table every 2s and fill in any steps Realtime missed
+  // (dropped socket, a viewer joining mid-run, a runner in another tab).
+  const eventsRef = useRef(state.events);
+  eventsRef.current = state.events;
+  const doneRef = useRef(view.done);
+  doneRef.current = view.done;
+  useEffect(() => {
+    if (mock) return;
+    let alive = true;
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    let poller: { poll(): Promise<StepEvent[]> } | null = null;
+    const tick = async () => {
+      try {
+        if (!doneRef.current && !controllerRef.current?.isReplaying?.()) {
+          poller ??= (await import("@/lib/runner")).createResultsPoller(runId);
+          const events = await poller.poll();
+          if (!alive || controllerRef.current?.isReplaying?.()) return;
+          const seen = eventsRef.current;
+          // Without a baseline in state, replay everything (the baseline resets the view first).
+          const fresh = seen[0] ? events.filter((ev) => !seen[ev.step]) : events;
+          for (const ev of fresh) dispatch(ev);
+        }
+      } catch (e) {
+        console.warn("[run] results poll failed", e);
+      } finally {
+        if (alive) timer = setTimeout(tick, POLL_MS);
+      }
+    };
+    void tick();
+    return () => {
+      alive = false;
+      if (timer) clearTimeout(timer);
+    };
   }, [mock, runId, dispatch]);
 
   const replay = useCallback(() => {
@@ -261,9 +303,11 @@ function RunStage({
         blocked={blocked}
         watching={watching}
         statusLine={
-          <StatusLine view={view} blocks={state.blocks} mock={mock} onShowResults={() => setFinishOpen(true)} />
+          <StatusLine view={view} blocks={state.blocks} mock={mock} running={activity === "running"} onShowResults={() => setFinishOpen(true)} />
         }
-        canStart={!mock && !view.started}
+        canStart={!mock && activity === "idle" && !view.done}
+        startLabel={view.started ? "Resume" : "Start"}
+        running={!mock && activity === "running"}
         onStart={start}
         onReplay={replay}
       />
@@ -328,11 +372,13 @@ function StatusLine({
   view,
   blocks,
   mock,
+  running,
   onShowResults,
 }: {
   view: View;
   blocks: Block[];
   mock: boolean;
+  running: boolean;
   onShowResults: () => void;
 }) {
   const title = (idx: number | null) => {
@@ -353,7 +399,7 @@ function StatusLine({
       </span>
     );
   }
-  if (!view.started) return <span className="text-muted">{mock ? "Stacking the tower…" : "Ready. Press Start (or R to replay)."}</span>;
+  if (!view.started) return <span className="text-muted">{mock ? "Stacking the tower…" : running ? "Testing the full file (baseline)…" : "Ready. Press Start, or R to replay."}</span>;
   const last = view.last as StepEvent;
   const verdictText: Record<string, string> = {
     baseline: "Baseline on the full file",

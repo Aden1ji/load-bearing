@@ -334,3 +334,47 @@ export async function replay(
     },
   });
 }
+
+// ---------- results-table polling (Realtime fallback) ----------
+
+/**
+ * Rebuilds the StepEvents a run has produced so far from the results table, using the same
+ * decision algorithm. No Edge Function calls. Stops without 'done' at the first subset that
+ * isn't evaluated yet, so it's safe to poll while a runner (in any tab) is still going.
+ * Blocks and tests are loaded once; each poll() is a single results query.
+ * Events are marked cache_hit: false (the poller can't know how they were produced).
+ */
+export function createResultsPoller(run_id: string): { poll(): Promise<StepEvent[]> } {
+  let runData: Promise<RunData> | null = null;
+  return {
+    async poll() {
+      runData ??= loadRun(run_id).catch((e) => {
+        runData = null;
+        throw e;
+      });
+      const { blocks, tests } = await runData;
+      const { data, error } = await getSupabase()
+        .from("results")
+        .select("kept_idx,subset_hash,test_results")
+        .eq("run_id", run_id);
+      if (error) throw new Error(`Could not load results: ${error.message}`);
+      const byHash = new Map<string, ResultRow>();
+      for (const r of (data ?? []) as ResultRow[]) byHash.set(r.subset_hash, r);
+      if (byHash.size === 0) return [];
+
+      const events: StepEvent[] = [];
+      await minimize({
+        run_id,
+        blocks,
+        tests,
+        partial: true,
+        evaluate: async (kept_idx) => {
+          const row = byHash.get(await subsetHash(kept_idx));
+          return row ? { ...responseFromRow(run_id, row, blocks), cache_hit: false } : null;
+        },
+        emit: (ev) => void events.push(ev),
+      });
+      return events;
+    },
+  };
+}

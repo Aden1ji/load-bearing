@@ -38,6 +38,8 @@ export function TopBar(props: {
   watching: number | null;
   statusLine: ReactNode;
   canStart: boolean;
+  startLabel?: string;
+  running?: boolean;
   onStart: () => void;
   onReplay: () => void;
 }) {
@@ -116,10 +118,15 @@ export function TopBar(props: {
               type="button"
               onClick={props.onStart}
               className="inline-flex items-center gap-2 rounded-lg bg-accent px-5 py-3 text-[1rem] font-bold text-black hover:brightness-110"
-              aria-label="Start the minimizer run"
+              aria-label={`${props.startLabel ?? "Start"} the minimizer run`}
             >
-              <PlayIcon /> Start
+              <PlayIcon /> {props.startLabel ?? "Start"}
             </button>
+          )}
+          {props.running && (
+            <span className="inline-flex items-center gap-2 rounded-lg border border-testing/50 px-4 py-3 text-[1rem] font-semibold text-testing">
+              <span className="size-2.5 animate-pulse rounded-full bg-testing" aria-hidden /> Running
+            </span>
           )}
           <button
             type="button"
