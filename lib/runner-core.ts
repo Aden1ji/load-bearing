@@ -149,6 +149,11 @@ export class BaselineError extends Error {
   override name = "BaselineError";
 }
 
+/** Thrown when a removal step still has errored model calls after the evaluator's retry. */
+export class StepError extends Error {
+  override name = "StepError";
+}
+
 // ---------- main loop ----------
 
 /**
@@ -290,6 +295,16 @@ export async function minimize(input: MinimizeInput): Promise<RunSummary> {
     if (!res) {
       if (partial) return summary(); // still running elsewhere: no 'done' yet
       break; // replay: subset not cached -> stop early
+    }
+
+    // Never judge an errored step: the evaluator already retried it once, and errored subsets
+    // aren't cached, so stopping here lets Resume re-run exactly this step.
+    const stepErrors = (res.test_results ?? []).flatMap((r) => r.attempts ?? []).filter((a) => a.error);
+    if (stepErrors.length > 0) {
+      throw new StepError(
+        `Step ${step + 1} failed: ${stepErrors.length} model call(s) errored after a retry (${stepErrors[0].error}). ` +
+          "The brick was not judged.",
+      );
     }
 
     step++;
