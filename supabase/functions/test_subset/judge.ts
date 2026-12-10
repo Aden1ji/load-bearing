@@ -115,6 +115,9 @@ export function parseModelReply(content: unknown): ModelReply {
   }
   const r = raw as Record<string, unknown>;
   if (typeof r.answer !== "string") throw new Error("schema mismatch: answer must be a string");
+  // gpt-5-nano occasionally returns {"answer":""}: a glitch, not a real answer. Treat it as a
+  // failed call (retried once, and never cached) instead of a wrong answer.
+  if (!r.answer.trim()) throw new Error("empty answer");
   if (!Array.isArray(r.actions)) throw new Error("schema mismatch: actions must be an array");
   const actions: ModelAction[] = r.actions.map((a, i) => {
     if (typeof a !== "object" || a === null || Array.isArray(a)) {

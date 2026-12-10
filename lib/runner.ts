@@ -195,6 +195,9 @@ async function invokeTestSubset(body: TestSubsetRequest, signal?: AbortSignal): 
   throw new Error(lastMsg);
 }
 
+const hasErroredAttempt = (res: TestSubsetResponse) =>
+  (res.test_results ?? []).some((r) => (r.attempts ?? []).some((a) => a.error));
+
 /** Live evaluator: results table first (cheap), then the Edge Function. */
 function liveEvaluator(run_id: string, blocks: CoreBlock[], signal?: AbortSignal): Evaluator {
   const seen = new Map<string, TestSubsetResponse>();
@@ -217,7 +220,10 @@ function liveEvaluator(run_id: string, blocks: CoreBlock[], signal?: AbortSignal
       return res;
     }
 
-    const res = await invokeTestSubset({ run_id, kept_idx: sorted }, signal);
+    let res = await invokeTestSubset({ run_id, kept_idx: sorted }, signal);
+    // A failed model call (timeout, empty/malformed reply) isn't cached server-side; ask once
+    // more so a glitch doesn't decide that a brick is load bearing.
+    if (hasErroredAttempt(res)) res = await invokeTestSubset({ run_id, kept_idx: sorted }, signal);
     seen.set(hash, res);
     return res;
   };

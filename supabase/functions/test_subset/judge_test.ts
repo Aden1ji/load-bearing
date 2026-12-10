@@ -110,3 +110,13 @@ Deno.test("mapLimit caps concurrency and keeps order", async () => {
   eq(peak, 8);
   eq(await mapLimit([], 8, async () => 1), []);
 });
+
+Deno.test("parseModelReply rejects an empty answer", () => {
+  let msg = "";
+  try {
+    parseModelReply(JSON.stringify({ answer: "  ", actions: [{ type: "none", title: null }] }));
+  } catch (e) {
+    msg = (e as Error).message;
+  }
+  if (msg !== "empty answer") throw new Error(`expected "empty answer", got "${msg}"`);
+});

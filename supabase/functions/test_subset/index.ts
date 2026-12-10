@@ -175,7 +175,16 @@ async function callModel(system: string, user: string): Promise<TestAttempt> {
       if (choice.finish_reason && choice.finish_reason !== "stop") {
         return failedAttempt(`unexpected finish_reason: ${choice.finish_reason}`);
       }
-      return okAttempt(parseModelReply(message.content));
+      try {
+        return okAttempt(parseModelReply(message.content));
+      } catch (e) {
+        // Malformed or empty reply: retry once (shares the transient retry budget).
+        if (!transientRetried) {
+          transientRetried = true;
+          continue;
+        }
+        return failedAttempt((e as Error)?.message ?? String(e));
+      }
     }
   } catch (e) {
     if (ctrl.signal.aborted) return failedAttempt(`timeout after ${CALL_TIMEOUT_MS}ms`);
